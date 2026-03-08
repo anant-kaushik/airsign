@@ -2,6 +2,8 @@
 
 Proof-of-concept for **hand and gesture detection** from a webcam. Detects your hand in real time, tracks 21 landmarks, and classifies gestures (open palm, fist, pinch, pointing, thumbs up). Designed as the foundation for air signature capture (Use Case 2).
 
+![AirSign implementation demo](docs/implementation-demo.png)
+
 ## Requirements
 
 - Python 3.9+
