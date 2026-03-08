@@ -1,13 +1,17 @@
 """
-Use Case 1 - Hand & Gesture Detection: Main loop and display.
+Use Case 1 + 2 - Hand & Gesture Detection + Air Signature Capture.
 Design: docs/use-case-01-design.md
 """
 
+import json
+import time
 import cv2
+import numpy as np
 
 from .frame_source import FrameSource
-from .hand_detection import HandDetector, landmarks_to_pixels, HAND_CONNECTIONS
+from .hand_detection import HandDetector, landmarks_to_pixels, HAND_CONNECTIONS, INDEX_TIP
 from .gesture_classifier import classify
+from .signature_capture import SignatureCapture
 
 
 def draw_landmarks(frame_bgr, landmarks_px: list, connections) -> None:
@@ -22,6 +26,21 @@ def draw_landmarks(frame_bgr, landmarks_px: list, connections) -> None:
             cv2.line(frame_bgr, pt1, pt2, (0, 255, 0), 2)
     for pt in landmarks_px:
         cv2.circle(frame_bgr, pt, 4, (0, 255, 0), -1)
+
+
+def draw_canvas_cursor(canvas_bgr: np.ndarray, index_tip_norm: tuple[float, float], is_pinching: bool) -> None:
+    """Draw a cursor on the signature canvas at the index fingertip so the user can see where they will sign."""
+    if index_tip_norm is None:
+        return
+    h, w = canvas_bgr.shape[:2]
+    x = int(index_tip_norm[0] * w)
+    y = int(index_tip_norm[1] * h)
+    if not (0 <= x < w and 0 <= y < h):
+        return
+    # Outer circle (visible on white)
+    color = (0, 180, 0) if is_pinching else (255, 120, 0)  # green when drawing, blue otherwise (BGR)
+    cv2.circle(canvas_bgr, (x, y), 14, color, 2)
+    cv2.circle(canvas_bgr, (x, y), 4, color, -1)
 
 
 def draw_debug(frame_bgr, landmarks, hand_present: bool, gesture_label: str) -> None:
@@ -44,11 +63,11 @@ def draw_debug(frame_bgr, landmarks, hand_present: bool, gesture_label: str) -> 
 
 
 def run() -> None:
-    """Run the hand gesture detection demo."""
+    """Run the hand gesture detection + signature capture demo."""
     source = FrameSource(device_index=0)
     detector = HandDetector(max_num_hands=1)
+    signature = SignatureCapture()
     debug_mode = False
-
 
     try:
         while True:
@@ -56,13 +75,19 @@ def run() -> None:
             if not ret or frame_bgr is None:
                 continue
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-
             h, w = frame_bgr.shape[:2]
 
             result = detector.process(frame_rgb)
             hand_present = result["hand_present"]
             landmarks = result["landmarks"]
             gesture_label = classify(hand_present, landmarks)
+
+            # Use Case 2: while pinching, record index fingertip as pen tip
+            if gesture_label == "pinch" and hand_present and landmarks and len(landmarks) > INDEX_TIP:
+                index_tip = landmarks[INDEX_TIP]
+                signature.add_point(index_tip[0], index_tip[1])
+            else:
+                signature.end_stroke()
 
             landmarks_px = landmarks_to_pixels(landmarks, w, h) if landmarks else []
 
@@ -80,7 +105,7 @@ def run() -> None:
             )
             cv2.putText(
                 frame_bgr,
-                "q=quit, d=debug",
+                "q=quit d=debug c=clear s=save",
                 (10, h - 10),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
@@ -91,13 +116,45 @@ def run() -> None:
             if debug_mode and hand_present and landmarks:
                 draw_debug(frame_bgr, landmarks, hand_present, gesture_label)
 
-            cv2.imshow("AirSign - Hand & Gesture Detection", frame_bgr)
+            # Signature canvas (white) side by side with camera
+            canvas = np.ones((h, w, 3), dtype=np.uint8) * 255
+            signature.draw(canvas)
+            # Cursor on canvas: track index fingertip so user sees where they will sign
+            if hand_present and landmarks and len(landmarks) > INDEX_TIP:
+                index_tip = (landmarks[INDEX_TIP][0], landmarks[INDEX_TIP][1])
+                draw_canvas_cursor(canvas, index_tip, gesture_label == "pinch")
+            combined = np.hstack((frame_bgr, canvas))
+            cv2.putText(
+                combined,
+                "Signature (pinch to draw)",
+                (w + 10, 55),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (80, 80, 80),
+                1,
+            )
+
+            cv2.imshow("AirSign - Hand & Gesture Detection", combined)
 
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
                 break
             elif key == ord("d"):
                 debug_mode = not debug_mode
+            elif key == ord("c"):
+                signature.clear()
+            elif key == ord("s"):
+                if signature.has_content():
+                    ts = int(time.time())
+                    img_path = f"signature_{ts}.png"
+                    cv2.imwrite(img_path, canvas)
+                    path_data = signature.get_path()
+                    json_path = f"signature_{ts}.json"
+                    with open(json_path, "w") as f:
+                        json.dump(path_data, f, indent=2)
+                    print(f"Saved {img_path} and {json_path}")
+                else:
+                    print("No signature to save")
     finally:
         source.release()
         detector.close()
