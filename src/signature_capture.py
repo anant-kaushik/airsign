@@ -1,10 +1,8 @@
 """
 Signature Capture - Record index fingertip path when user pinches (Use Case 2).
 Stories: C3 (sign in the air), D4 (time-ordered 2D points).
+Raw points only; use signature_processors and signature_paint for transformation and display.
 """
-
-import cv2
-import numpy as np
 
 
 class SignatureCapture:
@@ -45,14 +43,3 @@ class SignatureCapture:
     def has_content(self) -> bool:
         """True if there is at least one stroke or any points in current stroke."""
         return bool(self._strokes) or bool(self._current_stroke)
-
-    def draw(self, canvas_bgr: np.ndarray, color: tuple[int, int, int] = (0, 0, 0), thickness: int = 2) -> None:
-        """Draw all strokes on the canvas (BGR image). Points are normalized 0-1."""
-        h, w = canvas_bgr.shape[:2]
-        for stroke in self.get_path():
-            for i in range(len(stroke) - 1):
-                x1, y1 = stroke[i]
-                x2, y2 = stroke[i + 1]
-                pt1 = (int(x1 * w), int(y1 * h))
-                pt2 = (int(x2 * w), int(y2 * h))
-                cv2.line(canvas_bgr, pt1, pt2, color, thickness)

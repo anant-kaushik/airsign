@@ -12,6 +12,8 @@ from .frame_source import FrameSource
 from .hand_detection import HandDetector, landmarks_to_pixels, HAND_CONNECTIONS, INDEX_TIP
 from .gesture_classifier import classify
 from .signature_capture import SignatureCapture
+from .signature_processors import IdentityProcessor, SmoothProcessor, PathProcessor
+from .signature_paint import LinePaint, SmoothPaint, BrushPaint, PaintStyle
 
 
 def draw_landmarks(frame_bgr, landmarks_px: list, connections) -> None:
@@ -62,11 +64,27 @@ def draw_debug(frame_bgr, landmarks, hand_present: bool, gesture_label: str) -> 
     )
 
 
-def run() -> None:
+def run(
+    capture_processor: PathProcessor | None = None,
+    paint_style: PaintStyle | None = None,
+) -> None:
     """Run the hand gesture detection + signature capture demo."""
     source = FrameSource(device_index=0)
     detector = HandDetector(max_num_hands=1)
     signature = SignatureCapture()
+    processors: list[PathProcessor] = [
+        SmoothProcessor(window_size=5),
+        IdentityProcessor(),
+    ]
+    proc_idx = 0
+    processor = capture_processor or processors[proc_idx]
+    paint_styles: list[PaintStyle] = [
+        SmoothPaint(samples_per_segment=12),
+        LinePaint(),
+        BrushPaint(base_thickness=4),
+    ]
+    paint_idx = 0
+    paint = paint_style or paint_styles[paint_idx]
     debug_mode = False
 
     try:
@@ -105,7 +123,7 @@ def run() -> None:
             )
             cv2.putText(
                 frame_bgr,
-                "q=quit d=debug c=clear s=save",
+                "q=quit d=debug c=clear s=save p=paint r=processor",
                 (10, h - 10),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
@@ -116,9 +134,11 @@ def run() -> None:
             if debug_mode and hand_present and landmarks:
                 draw_debug(frame_bgr, landmarks, hand_present, gesture_label)
 
-            # Signature canvas (white) side by side with camera
+            # Signature canvas: raw path -> processor -> paint (decoupled, not 1:1)
             canvas = np.ones((h, w, 3), dtype=np.uint8) * 255
-            signature.draw(canvas)
+            raw_path = signature.get_path()
+            processed_path = processor.process(raw_path)
+            paint.draw(canvas, processed_path, color=(0, 0, 0), thickness=2)
             # Cursor on canvas: track index fingertip so user sees where they will sign
             if hand_present and landmarks and len(landmarks) > INDEX_TIP:
                 index_tip = (landmarks[INDEX_TIP][0], landmarks[INDEX_TIP][1])
@@ -126,10 +146,10 @@ def run() -> None:
             combined = np.hstack((frame_bgr, canvas))
             cv2.putText(
                 combined,
-                "Signature (pinch to draw)",
+                f"Signature | Paint:{paint.__class__.__name__} [p] Processor:{processor.__class__.__name__} [r]",
                 (w + 10, 55),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
+                0.5,
                 (80, 80, 80),
                 1,
             )
@@ -141,6 +161,14 @@ def run() -> None:
                 break
             elif key == ord("d"):
                 debug_mode = not debug_mode
+            elif key == ord("p"):
+                paint_idx = (paint_idx + 1) % len(paint_styles)
+                paint = paint_styles[paint_idx]
+                print(f"Paint: {paint.__class__.__name__}")
+            elif key == ord("r"):
+                proc_idx = (proc_idx + 1) % len(processors)
+                processor = processors[proc_idx]
+                print(f"Processor: {processor.__class__.__name__}")
             elif key == ord("c"):
                 signature.clear()
             elif key == ord("s"):

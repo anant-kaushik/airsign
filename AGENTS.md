@@ -33,10 +33,13 @@ AirSign/
 │   ├── high-level-system-design.md            # Architecture, tech choices
 │   └── use-case-01-design.md                 # Component design for UC1
 ├── src/
-│   ├── frame_source.py      # Camera capture, mirroring
-│   ├── hand_detection.py    # MediaPipe HandLandmarker wrapper
+│   ├── frame_source.py       # Camera capture, mirroring
+│   ├── hand_detection.py     # MediaPipe HandLandmarker wrapper
 │   ├── gesture_classifier.py # Rule-based gesture classification
-│   └── main.py              # Main loop, display, pipeline
+│   ├── signature_capture.py  # Raw point collection (no draw)
+│   ├── signature_processors.py # Path processors (smooth, identity, resample)
+│   ├── signature_paint.py    # Paint styles (line, smooth, brush)
+│   └── main.py               # Main loop, display, pipeline
 ├── models/                  # MediaPipe model (auto-downloaded on first run)
 ├── run.py                   # Entry point
 ├── requirements.txt
@@ -57,17 +60,21 @@ AirSign/
    - `frame_source` → `hand_detection` → `gesture_classifier` → display  
    - The gesture classifier and hand detector are UI-agnostic. Do not add OpenCV/window logic inside them.
 
-4. **Gesture classifier**  
+4. **Signature pipeline (decoupled)**
+   - Raw points from `SignatureCapture` → `PathProcessor.process()` → `PaintStyle.draw()`
+   - Capture, processing, and painting are separate. Add new processors in `signature_processors.py`, new paint styles in `signature_paint.py`.
+
+5. **Gesture classifier**  
    - Rule-based (no extra ML). Logic lives in `gesture_classifier.py`.  
    - Pinch threshold is 0.06 (2D distance thumb–index). Tunable in `classify()`.
 
-5. **MediaPipe model**  
+6. **MediaPipe model**  
    - `hand_landmarker.task` is downloaded to `models/` on first run. Do not hardcode model URLs elsewhere.
 
-6. **Landmark indices**  
+7. **Landmark indices**  
    - Defined in `hand_detection.py` (WRIST, THUMB_TIP, INDEX_TIP, etc.). Use these constants when working with landmarks.
 
-7. **Testing**  
+8. **Testing**  
    - No automated tests yet. Run manually: `python run.py`.
 
 ---
@@ -78,6 +85,8 @@ AirSign/
 |------|----------------|
 | Add a new gesture | `src/gesture_classifier.py` – add rule, update `classify()` |
 | Tune pinch sensitivity | `src/gesture_classifier.py` – `pinch_threshold` in `classify()` |
+| Add capture processor | `src/signature_processors.py` – implement `PathProcessor.process()` |
+| Add paint style | `src/signature_paint.py` – implement `PaintStyle.draw()` |
 | Change hand detection params | `src/hand_detection.py` – `HandDetector.__init__` |
 | Add display overlay | `src/main.py` – `draw_*` functions, main loop |
 | Update requirements | `requirements.txt`, `README.md` |

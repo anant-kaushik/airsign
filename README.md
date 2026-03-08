@@ -46,6 +46,10 @@ python run.py
 |-----|--------|
 | `q` | Quit |
 | `d` | Toggle debug mode (shows pinch distance) |
+| `c` | Clear signature |
+| `s` | Save signature (PNG + JSON) |
+| `p` | Cycle paint style (smooth, line, brush) |
+| `r` | Cycle capture processor (smooth, raw) |
 
 ## Gestures
 
@@ -66,6 +70,9 @@ AirSign/
 │   ├── frame_source.py
 │   ├── hand_detection.py
 │   ├── gesture_classifier.py
+│   ├── signature_capture.py    # Raw point collection
+│   ├── signature_processors.py # Path processors (smooth, resample)
+│   ├── signature_paint.py      # Paint styles (line, smooth, brush)
 │   └── main.py
 ├── models/         # Downloaded MediaPipe model (created on first run)
 ├── run.py          # Entry point
